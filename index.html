@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<!-- ===== 移动端视口适配 ===== -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>🍼 宝宝贪吃蛇</title>
+<style>
+  /* ===== 全局重置 & iOS Safari 100vh 处理 ===== */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    -webkit-overflow-scrolling: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(145deg, #FFF5EE 0%, #FFE4E1 50%, #FFF0F5 100%);
+    font-family: "PingFang SC", "Noto Sans SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* ===== 游戏容器 ===== */
+  #game-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 100vh;
+    height: calc(var(--vh, 1vh) * 100);
+    max-width: 500px;
+    padding: 10px 8px 8px;
+    position: relative;
+  }
+
+  /* ===== 顶部标题 ===== */
+  #header {
+    text-align: center;
+    flex-shrink: 0;
+    padding: 4px 0 2px;
+    width: 100%;
+  }
+  #header h1 {
+    font-size: clamp(22px, 5vw, 32px);
+    font-weight: 700;
+    color: #FF7F7F;
+    text-shadow: 0 2px 8px rgba(255,127,127,0.25);
+    letter-spacing: 2px;
+    line-height: 1.3;
+  }
+
+
+
+
+  /* ===== 画布区 ===== */
+  #canvas-wrapper {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 0;
+    position: relative;
+    border-radius: 16px;
+    box-shadow: 0 4px 24px rgba(255,182,193,0.25), inset 0 0 0 2px rgba(255,255,255,0.7);
+    background: linear-gradient(135deg, #F0FFF0 0%, #FFFACD 100%);
+    overflow: hidden;
+  }
+  #gameCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 16px;
+    touch-action: none;
+  }
+
+  /* ===== 覆盖层（开始/结束） ===== */
+  #overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255,240,245,0.85);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border-radius: 16px;
+    z-index: 10;
+    transition: opacity 0.4s ease;
+    gap: 12px;
+  }
+  #overlay.hidden { opacity: 0; pointer-events: none; }
+
+  #overlay .emoji-big { font-size: clamp(48px, 12vw, 72px); }
+  #overlay .title-big {
+    font-size: clamp(24px, 6vw, 36px);
+    font-weight: 700;
+    color: #FF7F7F;
+  }
+  #overlay .score-final {
+    font-size: clamp(18px, 4vw, 26px);
+    color: #FF69B4;
+    font-weight: 600;
+  }
+
+  .btn-cute {
+    display: inline-block;
+    padding: 12px 36px;
+    font-size: clamp(18px, 4vw, 24px);
+    font-weight: 700;
+    color: #fff;
+    background: linear-gradient(135deg, #FFB6C1 0%, #FF69B4 100%);
+    border: none;
+    border-radius: 30px;
+    box-shadow: 0 4px 16px rgba(255,105,180,0.35), 0 2px 0 rgba(255,255,255,0.3) inset;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    letter-spacing: 1px;
+  }
+  .btn-cute:active {
+    transform: scale(0.92);
+    box-shadow: 0 2px 8px rgba(255,105,180,0.25);
+  }
+
+  /* ===== 底部 D-Pad 方向键 ===== */
+  #dpad-container {
+    flex-shrink: 0;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    padding: 6px 0 4px;
+    touch-action: none;
+  }
+
+  #dpad {
+    display: grid;
+    grid-template-columns: 64px 64px 64px;
+    grid-template-rows: 64px 64px;
+    gap: 6px;
+    touch-action: none;
+  }
+
+  .dpad-btn {
+    width: 64px;
+    height: 64px;
+    border: none;
+    border-radius: 50%;
+    font-size: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(145deg, #FFE4E1 0%, #FFB6C1 100%);
+    box-shadow: 0 4px 12px rgba(255,182,193,0.35), 0 -2px 4px rgba(255,255,255,0.6) inset, 0 2px 4px rgba(0,0,0,0.05) inset;
+    cursor: pointer;
+    transition: all 0.12s ease;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+    color: #FF69B4;
+    text-shadow: 0 1px 2px rgba(255,255,255,0.5);
+  }
+  .dpad-btn:active {
+    transform: scale(0.88);
+    box-shadow: 0 2px 6px rgba(255,182,193,0.2), 0 1px 2px rgba(0,0,0,0.05) inset;
+  }
+
+  /* D-pad 布局：上(1,2), 左(2,1), 下(3,2), 右(2,3) */
+  #dpad-up    { grid-column: 2; grid-row: 1; }
+  #dpad-left  { grid-column: 1; grid-row: 2; }
+  #dpad-down  { grid-column: 2; grid-row: 2; }
+  #dpad-right { grid-column: 3; grid-row: 2; }
+
+  /* ===== 食物弹出文字 "好好吃呀" ===== */
+  #yummy-text {
+    position: absolute;
+    font-size: clamp(18px, 4.5vw, 28px);
+    font-weight: 700;
+    color: #FF69B4;
+    text-shadow: 0 2px 12px rgba(255,105,180,0.4), 0 0 0 2px #fff;
+    pointer-events: none;
+    z-index: 20;
+    opacity: 0;
+    transition: none;
+  }
+  #yummy-text.show {
+    animation: floatUp 1.2s ease-out forwards;
+  }
+  @keyframes floatUp {
+    0%   { opacity: 1; transform: translateY(0) scale(0.5); }
+    30%  { opacity: 1; transform: translateY(-20px) scale(1.2); }
+    70%  { opacity: 0.8; transform: translateY(-45px) scale(1.0); }
+    100% { opacity: 0; transform: translateY(-70px) scale(0.9); }
+  }
+
+  /* ===== 响应式：小屏适配 ===== */
+  @media (max-width: 380px) {
+    #dpad { grid-template-columns: 54px 54px 54px; grid-template-rows: 54px 54px; gap: 5px; }
+    .dpad-btn { width: 54px; height: 54px; font-size: 24px; }
+    #game-container { padding: 6px 4px 4px; }
+  }
+  @media (min-width: 500px) {
+    #dpad { grid-template-columns: 72px 72px 72px; grid-template-rows: 72px 72px; gap: 8px; }
+    .dpad-btn { width: 72px; height: 72px; font-size: 32px; }
+  }
+
+  /* 横屏提示 */
+  @media (orientation: landscape) and (max-height: 450px) {
+    #game-container { flex-direction: row; flex-wrap: wrap; max-width: 100%; padding: 4px; }
+    #header h1 { font-size: 18px; }
+    #dpad { grid-template-columns: 48px 48px 48px; grid-template-rows: 48px 48px; gap: 4px; }
+    .dpad-btn { width: 48px; height: 48px; font-size: 22px; }
+  }
+
+  /* ===== 加载占位 ===== */
+  .loading-text {
+    font-size: 16px;
+    color: #DDA0DD;
+    padding: 20px;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <!-- 顶部标题 -->
+  <div id="header">
+    <h1>🍼 宝宝贪吃蛇 🍼</h1>
+  </div>
+
+  <!-- 画布 -->
+  <div id="canvas-wrapper">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 覆盖层（开始/结束） -->
+    <div id="overlay">
+      <div class="emoji-big" id="overlayEmoji">🐍</div>
+      <div class="title-big" id="overlayTitle">宝宝贪吃蛇</div>
+      <div class="score-final hidden" id="overlayScore"></div>
+      <button class="btn-cute" id="overlayBtn">开始游戏 ▶</button>
+    </div>
+
+    <!-- 食物弹出文字 -->
+    <div id="yummy-text">好好吃呀 ❤️</div>
+  </div>
+
+  <!-- 底部方向键 D-Pad -->
+  <div id="dpad-container">
+    <div id="dpad">
+      <button class="dpad-btn" id="dpad-up" data-dir="up">⬆️</button>
+      <button class="dpad-btn" id="dpad-left" data-dir="left">⬅️</button>
+      <button class="dpad-btn" id="dpad-down" data-dir="down">⬇️</button>
+      <button class="dpad-btn" id="dpad-right" data-dir="right">➡️</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   宝宝贪吃蛇 — Baby Snake
+   献给三岁女儿和夫人 ❤️
+   ================================================================ */
+
+(function () {
+  'use strict';
+
+  // ---------- DOM 引用 ----------
+  const canvas    = document.getElementById('gameCanvas');
+  const ctx       = canvas.getContext('2d');
+  const overlay   = document.getElementById('overlay');
+  const overlayEmoji  = document.getElementById('overlayEmoji');
+  const overlayTitle  = document.getElementById('overlayTitle');
+  const overlayScore  = document.getElementById('overlayScore');
+  const overlayBtn    = document.getElementById('overlayBtn');
+  const yummyText     = document.getElementById('yummy-text');
+
+  // ---------- 解决 iOS Safari 100vh ----------
+  function setVh() {
+    const vh = window.innerHeight * 0.01;
+    document.documentElement.style.setProperty('--vh', vh + 'px');
+  }
+  setVh();
+  window.addEventListener('resize', setVh);
+
+  // ---------- 蛇头图片预加载 ----------
+  const headImg = new Image();
+  let headImgLoaded = false;
+  let headImgFailed = false;
+  headImg.onload = function () {
+    headImgLoaded = true;
+  };
+  headImg.onerror = function () {
+    headImgFailed = true;
+    headImgLoaded = false;
+    console.warn('pic.png 加载失败，使用 👶 替代');
+  };
+  headImg.src = 'pic.png';
+
+  // ---------- 常量 ----------
+  // 食物 emoji 列表
+  const FOOD_EMOJIS = ['🍬','🍖','🍼','🍎','🍓','🍊','🌽','🍭','🍳','🍦'];
+
+  // 蛇身颜色方案（柔和粉色系）
+  const BODY_COLORS = ['#FFB6C1','#FFC0CB','#FFD1DC','#FAA0B0','#F8C8DC','#F5B7B1'];
+
+  // ---------- 游戏状态 ----------
+  const state = {
+    gridSize: 0,        // 单元格像素
+    cols: 0,            // 列数
+    rows: 0,            // 行数
+    snake: [],          // [{x, y}, ...] 蛇身坐标，索引0为蛇头
+    direction: 'right', // 当前移动方向
+    nextDirection: 'right',
+    food: null,         // {x, y, emoji}
+    score: 0,
+    running: false,
+    gameOver: false,
+    started: false,
+    moveInterval: 500,  // 毫秒
+    lastMoveTime: 0,
+    animFrameId: null,
+    // 蛇头晃动
+    headWobble: 0,
+    // 食物弹出动画
+    foodPopTime: 0,
+    foodPopDuration: 300, // ms
+    // "好好吃呀" 动画
+    yummyActive: false,
+    yummyTime: 0,
+    yummyDuration: 1200,
+  };
+
+  // ---------- 画布尺寸计算 ----------
+  function computeSize() {
+    const wrapper = document.getElementById('canvas-wrapper');
+    const rect = wrapper.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+    // 确保正方形网格
+    const size = Math.min(w, h);
+    canvas.width = size;
+    canvas.height = size;
+    // 网格：10x10 适合小屏，保留足够格子让游戏有纵深
+    state.cols = 10;
+    state.rows = 10;
+    state.gridSize = size / state.cols;
+  }
+
+  // ---------- 初始化蛇 ----------
+  function initSnake() {
+    const midX = Math.floor(state.cols / 2);
+    const midY = Math.floor(state.rows / 2);
+    state.snake = [
+      { x: midX, y: midY },
+      { x: midX - 1, y: midY },
+      { x: midX - 2, y: midY },
+    ];
+    state.direction = 'right';
+    state.nextDirection = 'right';
+  }
+
+  // ---------- 生成食物（避开蛇身） ----------
+  function spawnFood() {
+    const occupied = new Set(state.snake.map(s => `${s.x},${s.y}`));
+    const free = [];
+    for (let x = 0; x < state.cols; x++) {
+      for (let y = 0; y < state.rows; y++) {
+        if (!occupied.has(`${x},${y}`)) free.push({ x, y });
+      }
+    }
+    if (free.length === 0) return;
+    const pos = free[Math.floor(Math.random() * free.length)];
+    const emoji = FOOD_EMOJIS[Math.floor(Math.random() * FOOD_EMOJIS.length)];
+    state.food = { x: pos.x, y: pos.y, emoji };
+    state.foodPopTime = performance.now();
+  }
+
+  // ---------- 重置游戏 ----------
+  function resetGame() {
+    computeSize();
+    initSnake();
+    state.score = 0;
+    state.gameOver = false;
+    state.running = false;
+    state.started = false;
+    state.yummyActive = false;
+    spawnFood();
+    draw();
+  }
+
+  // ---------- 开始游戏 ----------
+  function startGame() {
+    resetGame();
+    state.running = true;
+    state.started = true;
+    state.lastMoveTime = performance.now();
+    overlay.classList.add('hidden');
+    yummyText.classList.remove('show');
+    yummyText.style.opacity = '0';
+  }
+
+  // ---------- 游戏结束 ----------
+  function endGame() {
+    state.running = false;
+    state.gameOver = true;
+    // 显示覆盖层
+    overlayEmoji.textContent = '😊';
+    overlayTitle.textContent = '游戏结束';
+    overlayScore.textContent = `🍭 吃了 ${state.score} 个好好吃！`;
+    overlayScore.classList.remove('hidden');
+    overlayBtn.textContent = '再玩一次 🔄';
+    overlay.classList.remove('hidden');
+  }
+
+  // ---------- 蛇移动逻辑 ----------
+  function moveSnake() {
+    if (!state.running || state.gameOver) return;
+
+    // 应用下一个有效方向
+    const dir = state.nextDirection;
+    const opposites = { up: 'down', down: 'up', left: 'right', right: 'left' };
+    if (dir && dir !== opposites[state.direction]) {
+      state.direction = dir;
+    }
+
+    const head = state.snake[0];
+    let newHead = { ...head };
+
+    switch (state.direction) {
+      case 'up':    newHead.y -= 1; break;
+      case 'down':  newHead.y += 1; break;
+      case 'left':  newHead.x -= 1; break;
+      case 'right': newHead.x += 1; break;
+    }
+
+    // 撞墙检测
+    if (newHead.x < 0 || newHead.x >= state.cols || newHead.y < 0 || newHead.y >= state.rows) {
+      endGame();
+      return;
+    }
+
+    // 撞自身检测
+    const hitSelf = state.snake.some((seg, idx) => idx > 0 && seg.x === newHead.x && seg.y === newHead.y);
+    if (hitSelf) {
+      endGame();
+      return;
+    }
+
+    // 移动蛇
+    state.snake.unshift(newHead);
+
+    // 吃食物检测
+    if (state.food && newHead.x === state.food.x && newHead.y === state.food.y) {
+      state.score += 1;
+      // 显示 "好好吃呀"
+      showYummy();
+      spawnFood();
+    } else {
+      state.snake.pop();
+    }
+  }
+
+  // ---------- 显示 "好好吃呀" 弹出文字 ----------
+  function showYummy() {
+    // 放在蛇头附近
+    const head = state.snake[0];
+    const gs = state.gridSize;
+    const cx = (head.x + 0.5) * gs;
+    const cy = (head.y - 0.3) * gs;
+    yummyText.style.left = (cx - 40) + 'px';
+    yummyText.style.top = (cy - 10) + 'px';
+    yummyText.classList.remove('show');
+    // 重新触发动画
+    void yummyText.offsetWidth;
+    yummyText.classList.add('show');
+    state.yummyActive = true;
+    state.yummyTime = performance.now();
+  }
+
+  // ---------- 设置方向（键盘 & 按钮共用） ----------
+  function setDirection(dir) {
+    if (!state.running) return;
+    const opposites = { up: 'down', down: 'up', left: 'right', right: 'left' };
+    if (dir !== opposites[state.direction]) {
+      state.nextDirection = dir;
+    }
+  }
+
+  // ---------- 绘制游戏 ================================================
+
+  /** 绘制圆角矩形 */
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function draw() {
+    const now = performance.now();
+    const gs = state.gridSize;
+
+    // ---------- 清空 ----------
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // ---------- 背景 ----------
+    const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    grad.addColorStop(0, '#F0FFF0');
+    grad.addColorStop(1, '#FFFACD');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // ---------- 柔和网格线 ----------
+    ctx.strokeStyle = 'rgba(200,220,200,0.25)';
+    ctx.lineWidth = 0.5;
+    for (let i = 0; i <= state.cols; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * gs, 0);
+      ctx.lineTo(i * gs, canvas.height);
+      ctx.stroke();
+    }
+    for (let i = 0; i <= state.rows; i++) {
+      ctx.beginPath();
+      ctx.moveTo(0, i * gs);
+      ctx.lineTo(canvas.width, i * gs);
+      ctx.stroke();
+    }
+
+    // ---------- 食物 ----------
+    if (state.food) {
+      const fx = state.food.x * gs;
+      const fy = state.food.y * gs;
+
+      // 食物弹出缩放动画
+      let foodScale = 1;
+      if (state.foodPopTime) {
+        const elapsed = now - state.foodPopTime;
+        if (elapsed < state.foodPopDuration) {
+          const t = elapsed / state.foodPopDuration;
+          // 弹性弹出: overshoot 一点再回正
+          foodScale = 0.3 + 0.7 * (1 - Math.pow(1 - t, 3)) + 0.15 * Math.sin(t * Math.PI * 2) * (1 - t);
+        }
+      }
+
+      ctx.save();
+      ctx.translate(fx + gs / 2, fy + gs / 2);
+      ctx.scale(foodScale, foodScale);
+      ctx.font = `${gs * 0.7}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(state.food.emoji, 0, 0);
+      ctx.restore();
+    }
+
+    // ---------- 蛇身（从尾部到头部，覆盖关系正确） ----------
+    for (let i = state.snake.length - 1; i >= 0; i--) {
+      const seg = state.snake[i];
+      const sx = seg.x * gs;
+      const sy = seg.y * gs;
+      const padding = gs * 0.1;
+      const size = gs - padding * 2;
+
+      if (i === 0) {
+        // ========== 蛇头 ==========
+        // 蛇头晃动（像小孩身体晃动摇摆）
+        const wobble = Math.sin(now / 200 + state.snake.length * 0.5) * 2; // ±2 度
+        state.headWobble = wobble;
+
+        ctx.save();
+        // 平移到蛇头中心
+        ctx.translate(sx + gs / 2, sy + gs / 2);
+        // 轻微晃动旋转（不旋转蛇头图片本身方向）
+        // 注意需求：图片保持原始方向不旋转，所以只做平移晃动，不做旋转
+        // 晃动表现为：蛇头图片在原地轻微摆动（小角度旋转还是平移？需求说"蛇头图片可以轻微晃动"）
+        // 我们用微小平移 + 微小旋转来模拟"晃动"，但图片方向不变——使用旋转再转回来？
+        // 更简单：不做旋转，只做微小位移晃动
+        const wobbleX = Math.sin(now / 250) * 1.5;
+        const wobbleY = Math.cos(now / 300 + 1) * 1.0;
+        ctx.translate(wobbleX, wobbleY);
+
+        if (headImgLoaded) {
+          // 图片加载成功，绘制 pic.png，保持原始方向
+          // 图片覆盖整个单元格
+          ctx.drawImage(headImg, -gs / 2, -gs / 2, gs, gs);
+        } else {
+          // 回退方案：使用 👶 emoji
+          ctx.font = `${gs * 0.75}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('👶', 0, 0);
+        }
+        ctx.restore();
+
+        // 在蛇头周围加一圈柔和的光晕
+        const glow = ctx.createRadialGradient(sx + gs / 2, sy + gs / 2, gs * 0.1, sx + gs / 2, sy + gs / 2, gs * 0.8);
+        glow.addColorStop(0, 'rgba(255,182,193,0.15)');
+        glow.addColorStop(1, 'rgba(255,182,193,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(sx - gs * 0.3, sy - gs * 0.3, gs * 1.6, gs * 1.6);
+
+      } else {
+        // ========== 蛇身 ==========
+        const colorIdx = (i - 1) % BODY_COLORS.length;
+        const baseColor = BODY_COLORS[colorIdx];
+
+        // 绘制圆角圆形/圆角方块
+        const radius = size / 2;
+
+        // 主身体（柔和的粉色圆形）
+        ctx.beginPath();
+        ctx.arc(sx + gs / 2, sy + gs / 2, radius * 0.85, 0, Math.PI * 2);
+        ctx.fillStyle = baseColor;
+        ctx.fill();
+
+        // 白色高光（立体感）
+        ctx.beginPath();
+        ctx.arc(sx + gs / 2 - radius * 0.2, sy + gs / 2 - radius * 0.25, radius * 0.3, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.fill();
+
+        // 小高光点
+        ctx.beginPath();
+        ctx.arc(sx + gs / 2 - radius * 0.1, sy + gs / 2 - radius * 0.35, radius * 0.12, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.fill();
+
+        // 外圈柔和阴影
+        ctx.beginPath();
+        ctx.arc(sx + gs / 2, sy + gs / 2, radius * 0.85, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+
+    // ---------- 网格线覆盖（更温馨的网格叠加） ----------
+    // 不做额外处理
+
+    // ---------- "好好吃呀" 动画自动清除 ----------
+    if (state.yummyActive) {
+      const elapsed = now - state.yummyTime;
+      if (elapsed > state.yummyDuration) {
+        state.yummyActive = false;
+        yummyText.classList.remove('show');
+        yummyText.style.opacity = '0';
+      }
+    }
+  }
+
+  // ---------- 游戏主循环 ----------
+  function gameLoop(timestamp) {
+    if (!state.started) {
+      state.animFrameId = requestAnimationFrame(gameLoop);
+      draw();
+      return;
+    }
+
+    // 移动逻辑（按时间间隔）
+    if (state.running && !state.gameOver) {
+      const elapsed = timestamp - state.lastMoveTime;
+      if (elapsed >= state.moveInterval) {
+        moveSnake();
+        state.lastMoveTime = timestamp;
+      }
+    }
+
+    // 绘制
+    draw();
+
+    state.animFrameId = requestAnimationFrame(gameLoop);
+  }
+
+  // ---------- 事件绑定 ----------
+
+  // -- 方向按钮 --
+  document.querySelectorAll('.dpad-btn').forEach(btn => {
+    // 触控事件
+    btn.addEventListener('touchstart', function (e) {
+      e.preventDefault();
+      const dir = this.dataset.dir;
+      setDirection(dir);
+    }, { passive: false });
+    btn.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+      const dir = this.dataset.dir;
+      setDirection(dir);
+    });
+  });
+
+  // -- 键盘方向键 --
+  document.addEventListener('keydown', function (e) {
+    const keyMap = {
+      ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+      w: 'up', s: 'down', a: 'left', d: 'right',
+    };
+    const dir = keyMap[e.key];
+    if (dir) {
+      e.preventDefault();
+      setDirection(dir);
+    }
+    // 空格键快速开始
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      if (!state.running && !state.gameOver && overlayBtn.textContent.includes('开始')) {
+        startGame();
+      } else if (state.gameOver && overlayBtn.textContent.includes('再玩')) {
+        startGame();
+      }
+    }
+  });
+
+  // -- 开始/再玩按钮 --
+  overlayBtn.addEventListener('click', function () {
+    startGame();
+  });
+
+  // -- 阻止 touchmove 页面滚动 --
+  document.addEventListener('touchmove', function (e) {
+    e.preventDefault();
+  }, { passive: false });
+
+  // -- 窗口变化重绘 --
+  window.addEventListener('resize', function () {
+    computeSize();
+    // 调整食物弹出文字坐标系
+  });
+  window.addEventListener('orientationchange', function () {
+    setTimeout(function () {
+      computeSize();
+    }, 300);
+  });
+
+  // ---------- 在Canvas上禁止滑动 ----------
+  canvas.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });
+  canvas.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+
+  // ---------- 初始化 & 启动 ----------
+  function init() {
+    computeSize();
+    initSnake();
+    spawnFood();
+    // 显示初始界面
+    overlayEmoji.textContent = '🐍';
+    overlayTitle.textContent = '宝宝贪吃蛇';
+    overlayScore.classList.add('hidden');
+    overlayBtn.textContent = '开始游戏 ▶';
+    overlay.classList.remove('hidden');
+    draw();
+    state.animFrameId = requestAnimationFrame(gameLoop);
+  }
+
+  init();
+
+})();
+</script>
+</body>
+</html>
